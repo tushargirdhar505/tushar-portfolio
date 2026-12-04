@@ -209,7 +209,13 @@ export function Work() {
       </div>
 
       {/* Ring */}
-      <FadeUp trigger="view" delay={0.1}>
+      {/* Card size: fixed on phones; on laptops it follows the screen height
+          so the ring and its arrow buttons always fit on one screen. */}
+      <FadeUp
+        trigger="view"
+        delay={0.1}
+        className="[--card-h:320px] md:[--card-h:clamp(280px,calc((100svh-200px)*0.62),430px)]"
+      >
         <div
           ref={stageRef}
           role="group"
@@ -220,7 +226,7 @@ export function Work() {
           onPointerDown={onPointerDown}
           onPointerEnter={() => setHovering(true)}
           onPointerLeave={() => setHovering(false)}
-          className={`relative mx-auto mt-14 h-[440px] w-full touch-pan-y select-none overscroll-x-none [perspective:1600px] md:mt-20 md:h-[600px] ${
+          className={`relative mx-auto mt-14 h-[440px] w-full touch-pan-y select-none overscroll-x-none [perspective:1600px] md:mt-12 md:h-[calc(var(--card-h)*1.4)] ${
             dragging ? "cursor-grabbing" : "cursor-grab"
           }`}
         >
@@ -245,7 +251,7 @@ export function Work() {
         </div>
 
         {/* Controls */}
-        <div className="mx-auto mt-6 flex max-w-xl items-center justify-between gap-6 md:mt-10">
+        <div className="mx-auto mt-6 flex max-w-xl items-center justify-between gap-6 md:mt-4">
           <RoundButton label="Previous project" onClick={() => step(-1)}>
             <path d="M15 5l-7 7 7 7" />
           </RoundButton>
@@ -324,7 +330,7 @@ function RingCard({
 
   return (
     <motion.div
-      className="absolute left-1/2 top-1/2 -ml-[120px] -mt-[160px] h-[320px] w-[240px] md:-ml-[160px] md:-mt-[215px] md:h-[430px] md:w-[320px]"
+      className="absolute left-1/2 top-1/2 -ml-[calc(var(--card-h)*0.372)] -mt-[calc(var(--card-h)/2)] h-[var(--card-h)] w-[calc(var(--card-h)*0.744)]"
       style={{ x, y, z, rotateY, opacity, zIndex }}
     >
       <motion.button

@@ -94,7 +94,7 @@ export function Header() {
         style={{ pointerEvents: visible ? "auto" : "none" }}
         inert={!visible}
       >
-        <div className="flex w-full max-w-5xl items-center justify-between gap-4 rounded-full border border-line bg-bg/80 py-2 pl-5 pr-2 shadow-[0_10px_30px_-15px_rgba(0,0,0,0.25)] backdrop-blur-md md:w-auto md:gap-6">
+        <div className="flex w-full max-w-5xl items-center justify-between gap-4 rounded-full border border-line bg-bg/95 py-2 pl-5 pr-2 shadow-[0_10px_30px_-15px_rgba(0,0,0,0.25)] backdrop-blur-md md:w-auto md:gap-6">
           <a
             href="#home"
             onClick={(e) => go(e, "#home")}
