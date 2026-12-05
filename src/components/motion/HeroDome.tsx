@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { isMelting } from "@/lib/melt";
 
 const COUNT = 2200;
 const GOLDEN = Math.PI * (3 - Math.sqrt(5));
@@ -42,7 +43,7 @@ export function HeroDome({ className = "" }: { className?: string }) {
     let left = 0;
     let top = 0;
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5); // dots stay crisp; far less to fill
       const rect = canvas.getBoundingClientRect();
       w = rect.width;
       h = rect.height;
@@ -105,6 +106,7 @@ export function HeroDome({ className = "" }: { className?: string }) {
       const oy = h + R * 0.12; // base sits just below the bottom edge
 
       ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = fg;
 
       for (let i = 0; i < n; i++) {
         const x = pts[i * 3];
@@ -152,18 +154,30 @@ export function HeroDome({ className = "" }: { className?: string }) {
         const lit = glow[i];
 
         ctx.globalAlpha = Math.min(1, (0.1 + depth * 0.62) * heightFade + lit * 0.7);
-        ctx.fillStyle = lit > 0.25 ? red : fg;
         const size = (0.95 + lit * 1.4) * persp * (0.55 + depth * 0.6);
-        ctx.beginPath();
-        ctx.arc(X, Y, size, 0, Math.PI * 2);
-        ctx.fill();
+        if (lit > 0.25) {
+          // the few glowing dots near the cursor: true circles in red
+          ctx.fillStyle = red;
+          ctx.beginPath();
+          ctx.arc(X, Y, size, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = fg;
+        } else {
+          // everything else: tiny squares read as dots and are much cheaper
+          const d2 = size * 1.8;
+          ctx.fillRect(X - d2 / 2, Y - d2 / 2, d2, d2);
+        }
       }
       ctx.globalAlpha = 1;
     };
 
+    // While the name above is melting (a heavy filter), draw on every other
+    // frame: a steady 30fps dome instead of both animations stuttering.
     let raf = 0;
+    let frame = 0;
     const loop = (t: number) => {
-      draw(t);
+      frame++;
+      if (!isMelting() || frame % 2 === 0) draw(t);
       raf = requestAnimationFrame(loop);
     };
     const io = new IntersectionObserver(([entry]) => {

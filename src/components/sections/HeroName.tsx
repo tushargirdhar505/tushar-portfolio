@@ -8,6 +8,7 @@ import {
   useScroll,
   useTransform,
 } from "motion/react";
+import { setMelting } from "@/lib/melt";
 
 /** Timing (ms). Each phrase is fully sharp for HOLD; ≈4.9s per phrase in total. */
 const HOLD = 3300;
@@ -80,9 +81,11 @@ export function HeroName() {
       if (v <= 0.002) {
         text.style.filter = "none";
         text.style.opacity = "1";
+        setMelting(false);
         return;
       }
       const fs = fontSize();
+      setMelting(true);
       text.style.filter = `url(#${FILTER_ID})`;
       // Slowly shifting noise = the "flowing liquid" look.
       const s = time / 1000;
@@ -161,7 +164,7 @@ export function HeroName() {
             ref={turbRef}
             type="fractalNoise"
             baseFrequency="0.003 0.035"
-            numOctaves={3}
+            numOctaves={2}
             seed={7}
             result="noise"
           />
