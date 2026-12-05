@@ -1,5 +1,6 @@
 import { FadeUp } from "@/components/motion/FadeUp";
 import { HeroName } from "./HeroName";
+import { HeroDome } from "@/components/motion/HeroDome";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { NAV } from "@/content/nav";
 
@@ -14,10 +15,18 @@ export function Hero() {
       aria-label="Introduction"
       className="relative flex min-h-dvh flex-col overflow-hidden pt-6 pb-10 md:pt-9"
     >
+      {/* dotted half-sphere rising from the bottom; reacts to the cursor */}
+      <FadeUp
+        delay={0.6}
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-[58%] opacity-60 md:h-[64%] md:opacity-100"
+      >
+        <HeroDome className="size-full" />
+      </FadeUp>
+
       {/* Top bar */}
       <FadeUp
         delay={0.05}
-        className="grid grid-cols-2 items-start gap-6 px-5 md:grid-cols-3 md:px-10"
+        className="relative grid grid-cols-2 items-start gap-6 px-5 md:grid-cols-3 md:px-10"
       >
         <a
           href="#home"
@@ -62,14 +71,14 @@ export function Hero() {
       </FadeUp>
 
       {/* Centred cycling headline */}
-      <div className="flex flex-1 items-center justify-center py-16">
+      <div className="relative flex flex-1 items-center justify-center py-16">
         <HeroName />
       </div>
 
       {/* Bottom row */}
       <FadeUp
         delay={1.2}
-        className={`${label} flex items-end justify-between px-5 text-muted md:px-10`}
+        className={`${label} relative flex items-end justify-between px-5 text-muted md:px-10`}
       >
         <p className="flex items-start gap-2 text-fg">
           <span className="relative mt-[0.3em] flex size-2 shrink-0">
