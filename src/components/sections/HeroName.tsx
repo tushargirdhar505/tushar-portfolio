@@ -2,20 +2,19 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
+  AnimatePresence,
   motion,
   useInView,
   useReducedMotion,
   useScroll,
   useTransform,
+  type Variants,
 } from "motion/react";
-import { setMelting } from "@/lib/melt";
 
-/** Timing (ms). Each phrase is fully sharp for HOLD; ≈4.9s per phrase in total. */
-const HOLD = 3300;
-const MELT_OUT = 700;
-const MELT_IN = 900;
-
-const FILTER_ID = "liquid-melt";
+/** Timing (ms). Each phrase rests sharp for HOLD, then hands over to the next. */
+const HOLD = 3200;
+const SWAP = 1100; // the letter hand-over, end to end
+const CYCLE = HOLD + SWAP;
 
 /**
  * Each phrase is two lines, so the type stays huge and the block never jumps.
@@ -28,119 +27,68 @@ const PHRASES: { lines: [string, string]; scale?: number }[] = [
   { lines: ["Turning Ideas", "Into Products"], scale: 0.62 },
 ];
 
-const easeIn = (t: number) => t * t * t;
-const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
-const smoothstep = (a: number, b: number, x: number) => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
+const EASE = [0.22, 1, 0.36, 1] as const;
 
 /**
- * Centred hero headline with a liquid "melt" transition:
- * the letters smear sideways, tear into blobs, then re-form as the next phrase.
- *
- * How: an SVG filter (turbulence noise → displacement, then a blur + alpha
- * threshold "goo" pass for crisp blob edges). Its strength is animated with
- * requestAnimationFrame. The filter is removed entirely while text is at rest,
- * so the type stays razor sharp and costs nothing.
+ * Letters leave by drifting up into a soft blur, while the next phrase's
+ * letters rise out of a blur and settle sharp, one after another.
+ * Only blur, opacity and transform are animated: the graphics card handles
+ * these, so it stays smooth in every browser (Safari included).
  */
+const letter: Variants = {
+  hidden: {
+    opacity: 0,
+    filter: "blur(18px)",
+    transform: "translateY(0.32em) scale(1.06)",
+  },
+  show: (i: number) => ({
+    opacity: 1,
+    filter: "blur(0px)",
+    transform: "translateY(0em) scale(1)",
+    transition: { duration: 0.9, ease: EASE, delay: 0.28 + i * 0.035 },
+  }),
+  gone: (i: number) => ({
+    opacity: 0,
+    filter: "blur(16px)",
+    transform: "translateY(-0.22em) scale(0.97)",
+    transition: { duration: 0.55, ease: [0.55, 0, 0.75, 0.2], delay: i * 0.022 },
+  }),
+};
+
+function Line({ text, from }: { text: string; from: number }) {
+  return (
+    <>
+      {[...text].map((ch, i) => (
+        <motion.span
+          key={i}
+          custom={from + i}
+          variants={letter}
+          className="inline-block"
+          style={{ willChange: "transform, filter, opacity" }}
+        >
+          {ch === " " ? " " : ch}
+        </motion.span>
+      ))}
+    </>
+  );
+}
+
 export function HeroName() {
   const h1Ref = useRef<HTMLHeadingElement>(null);
-  const textRef = useRef<HTMLSpanElement>(null);
-  const turbRef = useRef<SVGFETurbulenceElement>(null);
-  const dispRef = useRef<SVGFEDisplacementMapElement>(null);
-  const blurRef = useRef<SVGFEGaussianBlurElement>(null);
-
   const reduce = useReducedMotion();
   const inView = useInView(h1Ref);
   const [index, setIndex] = useState(0);
-  const [cycleKey, setCycleKey] = useState(0); // restarts the progress bar
 
   // Scroll drift: lines move apart and bleed off the edges.
   const { scrollYProgress } = useScroll({ target: h1Ref, offset: ["start start", "end start"] });
   const driftRight = useTransform(scrollYProgress, [0, 1], ["0vw", "14vw"]);
   const driftLeft = useTransform(scrollYProgress, [0, 1], ["0vw", "-14vw"]);
 
-  // Melt engine
+  // Next phrase every CYCLE while the hero is on screen.
   useEffect(() => {
-    const text = textRef.current;
-    if (!text) return;
-
-    if (reduce) {
-      text.style.filter = "none";
-      text.style.opacity = "1";
-      return;
-    }
-    if (!inView) return;
-
-    let cancelled = false;
-    let raf = 0;
-    const fontSize = () => parseFloat(getComputedStyle(text).fontSize) || 100;
-
-    const apply = (v: number, time: number) => {
-      if (v <= 0.002) {
-        text.style.filter = "none";
-        text.style.opacity = "1";
-        setMelting(false);
-        return;
-      }
-      const fs = fontSize();
-      setMelting(true);
-      text.style.filter = `url(#${FILTER_ID})`;
-      // Slowly shifting noise = the "flowing liquid" look.
-      const s = time / 1000;
-      turbRef.current?.setAttribute(
-        "baseFrequency",
-        `${(0.003 + 0.001 * Math.sin(s * 1.7)).toFixed(4)} ${(0.035 + 0.008 * Math.cos(s * 1.3)).toFixed(4)}`,
-      );
-      dispRef.current?.setAttribute("scale", String(v * fs * 0.7));
-      blurRef.current?.setAttribute("stdDeviation", String(v * fs * 0.035));
-      text.style.opacity = String(1 - 0.9 * smoothstep(0.82, 1, v));
-    };
-
-    const tween = (ms: number, from: number, to: number, ease: (t: number) => number) =>
-      new Promise<void>((resolve) => {
-        const start = performance.now();
-        const step = (now: number) => {
-          if (cancelled) return resolve();
-          const t = Math.min(1, (now - start) / ms);
-          apply(from + (to - from) * ease(t), now);
-          if (t < 1) raf = requestAnimationFrame(step);
-          else resolve();
-        };
-        raf = requestAnimationFrame(step);
-      });
-
-    const wait = (ms: number) =>
-      new Promise<void>((resolve) => {
-        const id = setTimeout(resolve, ms);
-        if (cancelled) clearTimeout(id);
-      });
-
-    (async () => {
-      // First appearance: form out of the liquid.
-      if (text.dataset.formed !== "1") {
-        text.dataset.formed = "1";
-        apply(1, performance.now());
-        await tween(MELT_IN + 300, 1, 0, easeOut);
-      }
-      setCycleKey((k) => k + 1);
-      while (!cancelled) {
-        await wait(HOLD);
-        if (cancelled) break;
-        await tween(MELT_OUT, 0, 1, easeIn);
-        if (cancelled) break;
-        setIndex((i) => (i + 1) % PHRASES.length);
-        setCycleKey((k) => k + 1);
-        await tween(MELT_IN, 1, 0, easeOut);
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-      cancelAnimationFrame(raf);
-      apply(0, 0);
-    };
+    if (reduce || !inView) return;
+    const id = setInterval(() => setIndex((i) => (i + 1) % PHRASES.length), CYCLE);
+    return () => clearInterval(id);
   }, [reduce, inView]);
 
   const {
@@ -150,43 +98,6 @@ export function HeroName() {
 
   return (
     <div className="flex w-full flex-col items-center">
-      {/* The liquid filter (invisible; referenced by CSS) */}
-      <svg aria-hidden width="0" height="0" className="absolute">
-        <filter
-          id={FILTER_ID}
-          x="-15%"
-          y="-40%"
-          width="130%"
-          height="180%"
-          colorInterpolationFilters="sRGB"
-        >
-          <feTurbulence
-            ref={turbRef}
-            type="fractalNoise"
-            baseFrequency="0.003 0.035"
-            numOctaves={2}
-            seed={7}
-            result="noise"
-          />
-          <feDisplacementMap
-            ref={dispRef}
-            in="SourceGraphic"
-            in2="noise"
-            scale="0"
-            xChannelSelector="R"
-            yChannelSelector="G"
-            result="melted"
-          />
-          <feGaussianBlur ref={blurRef} in="melted" stdDeviation="0" result="soft" />
-          {/* Alpha threshold: turns soft blur back into crisp-edged blobs */}
-          <feColorMatrix
-            in="soft"
-            type="matrix"
-            values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9"
-          />
-        </filter>
-      </svg>
-
       <h1
         ref={h1Ref}
         className="relative w-full font-display font-black uppercase leading-[0.86] tracking-[-0.045em] [font-stretch:118%] whitespace-nowrap text-center select-none text-[clamp(2.6rem,11.2vw,17rem)]"
@@ -198,19 +109,31 @@ export function HeroName() {
           <span className="block">X</span>
         </span>
 
-        <span
-          ref={textRef}
-          aria-hidden
-          className="absolute inset-0 flex flex-col justify-center opacity-0 motion-reduce:opacity-100"
-          style={{ fontSize: `${scale}em` }}
-        >
-          <motion.span className="block" style={reduce ? undefined : { x: driftRight }}>
-            {first}
-          </motion.span>
-          <motion.span className="block" style={reduce ? undefined : { x: driftLeft }}>
-            {second}
-          </motion.span>
-        </span>
+        {reduce ? (
+          <span aria-hidden className="absolute inset-0 flex flex-col justify-center">
+            <span className="block">{PHRASES[0].lines[0]}</span>
+            <span className="block">{PHRASES[0].lines[1]}</span>
+          </span>
+        ) : (
+          <AnimatePresence initial>
+            <motion.span
+              key={index}
+              aria-hidden
+              initial="hidden"
+              animate="show"
+              exit="gone"
+              className="absolute inset-0 flex flex-col justify-center"
+              style={{ fontSize: `${scale}em` }}
+            >
+              <motion.span className="block" style={{ x: driftRight }}>
+                <Line text={first} from={0} />
+              </motion.span>
+              <motion.span className="block" style={{ x: driftLeft }}>
+                <Line text={second} from={first.length} />
+              </motion.span>
+            </motion.span>
+          </AnimatePresence>
+        )}
       </h1>
 
       {/* Phrase counter + progress */}
@@ -220,13 +143,13 @@ export function HeroName() {
       >
         <span className="text-fg">{String(index + 1).padStart(2, "0")}</span>
         <span className="relative block h-px w-16 overflow-hidden bg-line">
-          {!reduce && cycleKey > 0 && (
+          {!reduce && inView && (
             <motion.span
-              key={cycleKey}
+              key={index}
               className="absolute inset-y-0 left-0 block w-full origin-left bg-accent"
               initial={{ scaleX: 0 }}
               animate={{ scaleX: 1 }}
-              transition={{ duration: (HOLD + MELT_OUT) / 1000, ease: "linear" }}
+              transition={{ duration: CYCLE / 1000, ease: "linear" }}
             />
           )}
         </span>

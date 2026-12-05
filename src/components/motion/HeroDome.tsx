@@ -1,17 +1,63 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { isMelting } from "@/lib/melt";
 
 const COUNT = 2200;
 const GOLDEN = Math.PI * (3 - Math.sqrt(5));
 const REACH = 140; // px around the cursor that dots react to
 const PUSH = 46; // how far (px) the closest dots are pushed away
+const STRIDE = 5; // floats per dot sent to the GPU: x, y, radius, alpha, glow
+
+const VERT = `
+attribute vec2 a_pos;
+attribute float a_size;
+attribute float a_alpha;
+attribute float a_lit;
+uniform vec2 u_res;
+uniform float u_dpr;
+varying float v_alpha;
+varying float v_lit;
+varying float v_px;
+void main() {
+  vec2 c = a_pos / u_res * 2.0 - 1.0;
+  gl_Position = vec4(c.x, -c.y, 0.0, 1.0);
+  v_px = a_size * 2.0 * u_dpr + 1.5;
+  gl_PointSize = v_px;
+  v_alpha = a_alpha;
+  v_lit = a_lit;
+}`;
+
+const FRAG = `
+precision mediump float;
+uniform vec3 u_fg;
+uniform vec3 u_red;
+varying float v_alpha;
+varying float v_lit;
+varying float v_px;
+void main() {
+  float d = length(gl_PointCoord * 2.0 - 1.0);
+  float aa = 2.0 / v_px;
+  float edge = 1.0 - smoothstep(1.0 - aa * 1.5, 1.0, d);
+  vec3 col = mix(u_fg, u_red, smoothstep(0.12, 0.4, v_lit));
+  float a = v_alpha * edge;
+  gl_FragColor = vec4(col * a, a);
+}`;
+
+const hexToRgb = (hex: string): [number, number, number] => {
+  let h = hex.replace("#", "");
+  if (h.length === 3) h = [...h].map((c) => c + c).join("");
+  const n = parseInt(h, 16) || 0;
+  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+};
 
 /**
  * A dotted half-sphere rising from the bottom of the hero. It turns slowly,
  * leans towards the pointer, and dots near the cursor are pushed aside and
- * glow red, then drift back. Plain canvas, no libraries. Pauses off-screen;
+ * glow red, then drift back.
+ *
+ * Drawn with WebGL: all dots go to the graphics card in one call, so it runs
+ * at full frame rate and leaves the page free for the headline animation.
+ * Falls back to a plain 2D canvas if WebGL is unavailable. Pauses off-screen;
  * a single still frame under reduced motion.
  */
 export function HeroDome({ className = "" }: { className?: string }) {
@@ -20,8 +66,6 @@ export function HeroDome({ className = "" }: { className?: string }) {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
 
     // Points on the upper half of a unit sphere (Fibonacci lattice).
     const pts: number[] = [];
@@ -37,46 +81,105 @@ export function HeroDome({ className = "" }: { className?: string }) {
     const offX = new Float32Array(n);
     const offY = new Float32Array(n);
     const glow = new Float32Array(n);
+    const data = new Float32Array(n * STRIDE);
+    let visible = 0; // dots written to `data` this frame
+
+    // ---- renderer: WebGL, or 2D fallback ----
+    const gl = canvas.getContext("webgl", {
+      alpha: true,
+      premultipliedAlpha: true,
+      antialias: false,
+    });
+    const ctx2d = gl ? null : canvas.getContext("2d");
+    if (!gl && !ctx2d) return;
+
+    let uRes: WebGLUniformLocation | null = null;
+    let uDpr: WebGLUniformLocation | null = null;
+    let uFg: WebGLUniformLocation | null = null;
+    let uRed: WebGLUniformLocation | null = null;
+    let buf: WebGLBuffer | null = null;
+
+    if (gl) {
+      const sh = (type: number, src: string) => {
+        const s = gl.createShader(type)!;
+        gl.shaderSource(s, src);
+        gl.compileShader(s);
+        return s;
+      };
+      const prog = gl.createProgram()!;
+      gl.attachShader(prog, sh(gl.VERTEX_SHADER, VERT));
+      gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FRAG));
+      gl.linkProgram(prog);
+      gl.useProgram(prog);
+
+      buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, data.byteLength, gl.DYNAMIC_DRAW);
+      const bytes = STRIDE * 4;
+      const attr = (name: string, size: number, offset: number) => {
+        const loc = gl.getAttribLocation(prog, name);
+        gl.enableVertexAttribArray(loc);
+        gl.vertexAttribPointer(loc, size, gl.FLOAT, false, bytes, offset * 4);
+      };
+      attr("a_pos", 2, 0);
+      attr("a_size", 1, 2);
+      attr("a_alpha", 1, 3);
+      attr("a_lit", 1, 4);
+
+      uRes = gl.getUniformLocation(prog, "u_res");
+      uDpr = gl.getUniformLocation(prog, "u_dpr");
+      uFg = gl.getUniformLocation(prog, "u_fg");
+      uRed = gl.getUniformLocation(prog, "u_red");
+
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); // premultiplied alpha
+      gl.clearColor(0, 0, 0, 0);
+    }
 
     let w = 0;
     let h = 0;
-    let left = 0;
-    let top = 0;
+    let dpr = 1;
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5); // dots stay crisp; far less to fill
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
       const rect = canvas.getBoundingClientRect();
       w = rect.width;
       h = rect.height;
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (gl) {
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        gl.uniform2f(uRes, w, h);
+        gl.uniform1f(uDpr, dpr);
+      } else ctx2d!.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
     resize();
     const ro = new ResizeObserver(resize);
     ro.observe(canvas);
 
-    let fg = "#111";
+    let fg = "#111111";
     let red = "#e5281e";
     const readColors = () => {
       const cs = getComputedStyle(document.documentElement);
       fg = cs.getPropertyValue("--fg").trim() || fg;
       red = cs.getPropertyValue("--accent").trim() || red;
+      if (gl) {
+        gl.uniform3f(uFg, ...hexToRgb(fg));
+        gl.uniform3f(uRed, ...hexToRgb(red));
+      }
     };
     readColors();
     const mo = new MutationObserver(readColors);
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
 
-    // Pointer position in canvas space (null when away).
+    // Pointer position in canvas space (far away when absent).
     let mx = -9999;
     let my = -9999;
     let tilt = 0;
     let tiltTarget = 0;
     const onPointer = (e: PointerEvent) => {
       const rect = canvas.getBoundingClientRect();
-      left = rect.left;
-      top = rect.top;
-      mx = e.clientX - left;
-      my = e.clientY - top;
+      mx = e.clientX - rect.left;
+      my = e.clientY - rect.top;
       tiltTarget = (e.clientX / window.innerWidth - 0.5) * 0.6;
     };
     const onLeave = () => {
@@ -89,10 +192,17 @@ export function HeroDome({ className = "" }: { className?: string }) {
 
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    const draw = (time: number) => {
-      const s = time / 1000;
-      tilt += (tiltTarget - tilt) * 0.04;
+    // Work out every dot's screen position, size, alpha and glow.
+    let lastT = 0;
+    const update = (time: number) => {
+      // frame-rate independent easing (same feel at 60Hz and 120Hz)
+      const dt = lastT ? Math.min(50, time - lastT) / 16.67 : 1;
+      lastT = time;
+      const ePos = 1 - Math.pow(1 - 0.14, dt);
+      const eGlow = 1 - Math.pow(1 - 0.12, dt);
+      tilt += (tiltTarget - tilt) * (1 - Math.pow(1 - 0.04, dt));
 
+      const s = time / 1000;
       const rotY = s * 0.12 + tilt;
       const rotX = 0.42; // look slightly down onto the dome
       const cy = Math.cos(rotY);
@@ -105,9 +215,7 @@ export function HeroDome({ className = "" }: { className?: string }) {
       const ox = w / 2;
       const oy = h + R * 0.12; // base sits just below the bottom edge
 
-      ctx.clearRect(0, 0, w, h);
-      ctx.fillStyle = fg;
-
+      visible = 0;
       for (let i = 0; i < n; i++) {
         const x = pts[i * 3];
         const y = pts[i * 3 + 1];
@@ -140,9 +248,9 @@ export function HeroDome({ className = "" }: { className?: string }) {
           ty = (dy / d) * p;
           g = f;
         }
-        offX[i] += (tx - offX[i]) * 0.14;
-        offY[i] += (ty - offY[i]) * 0.14;
-        glow[i] += (g - glow[i]) * 0.12;
+        offX[i] += (tx - offX[i]) * ePos;
+        offY[i] += (ty - offY[i]) * ePos;
+        glow[i] += (g - glow[i]) * eGlow;
         X += offX[i];
         Y += offY[i];
 
@@ -153,37 +261,51 @@ export function HeroDome({ className = "" }: { className?: string }) {
         const heightFade = 0.3 + 0.7 * Math.min(1, Y / (h * 0.8));
         const lit = glow[i];
 
-        ctx.globalAlpha = Math.min(1, (0.1 + depth * 0.62) * heightFade + lit * 0.7);
-        const size = (0.95 + lit * 1.4) * persp * (0.55 + depth * 0.6);
-        if (lit > 0.25) {
-          // the few glowing dots near the cursor: true circles in red
-          ctx.fillStyle = red;
-          ctx.beginPath();
-          ctx.arc(X, Y, size, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = fg;
-        } else {
-          // everything else: tiny squares read as dots and are much cheaper
-          const d2 = size * 1.8;
-          ctx.fillRect(X - d2 / 2, Y - d2 / 2, d2, d2);
-        }
+        const o = visible * STRIDE;
+        data[o] = X;
+        data[o + 1] = Y;
+        data[o + 2] = (0.95 + lit * 1.4) * persp * (0.55 + depth * 0.6);
+        data[o + 3] = Math.min(1, (0.1 + depth * 0.62) * heightFade + lit * 0.7);
+        data[o + 4] = lit;
+        visible++;
       }
-      ctx.globalAlpha = 1;
     };
 
-    // While the name above is melting (a heavy filter), draw on every other
-    // frame: a steady 30fps dome instead of both animations stuttering.
+    const render = () => {
+      if (gl) {
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, data.subarray(0, visible * STRIDE));
+        gl.drawArrays(gl.POINTS, 0, visible);
+        return;
+      }
+      const c = ctx2d!;
+      c.clearRect(0, 0, w, h);
+      for (let j = 0; j < visible; j++) {
+        const o = j * STRIDE;
+        c.globalAlpha = data[o + 3];
+        c.fillStyle = data[o + 4] > 0.25 ? red : fg;
+        c.beginPath();
+        c.arc(data[o], data[o + 1], data[o + 2], 0, Math.PI * 2);
+        c.fill();
+      }
+      c.globalAlpha = 1;
+    };
+
     let raf = 0;
-    let frame = 0;
     const loop = (t: number) => {
-      frame++;
-      if (!isMelting() || frame % 2 === 0) draw(t);
+      update(t);
+      render();
       raf = requestAnimationFrame(loop);
     };
     const io = new IntersectionObserver(([entry]) => {
       cancelAnimationFrame(raf);
+      lastT = 0; // resume without a jump
       if (entry.isIntersecting && !reduce) raf = requestAnimationFrame(loop);
-      else draw(4000);
+      else {
+        update(4000);
+        render();
+      }
     });
     io.observe(canvas);
 
