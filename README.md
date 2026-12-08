@@ -22,5 +22,5 @@ Open http://localhost:3000.
 
 ## Deploy
 
-Deployed on Vercel. Set `NEXT_PUBLIC_SITE_URL` to the live domain
-(e.g. `https://your-domain.com`) so link previews and the sitemap use it.
+Live at https://www.tushargirdhar.tech (Vercel). The domain is set in
+`src/lib/site.ts`; `NEXT_PUBLIC_SITE_URL` overrides it if needed.

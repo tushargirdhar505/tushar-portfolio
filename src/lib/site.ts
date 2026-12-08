@@ -1,9 +1,9 @@
 /**
- * Site-wide facts used for SEO. Set NEXT_PUBLIC_SITE_URL to the real domain
- * once it's deployed (e.g. in Vercel → Project → Environment Variables).
+ * Site-wide facts used for SEO. The live domain is the default;
+ * NEXT_PUBLIC_SITE_URL can override it (e.g. for a preview deploy).
  */
 export const site = {
-  url: (process.env.NEXT_PUBLIC_SITE_URL ?? "https://tushargirdhar.vercel.app").replace(/\/$/, ""),
+  url: (process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.tushargirdhar.tech").replace(/\/$/, ""),
   name: "Tushar Girdhar",
   title: "Tushar Girdhar — AI & ML Engineer",
   description:
