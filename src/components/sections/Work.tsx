@@ -540,6 +540,11 @@ function ProjectDetail({
                     >
                       {p.title}
                     </h3>
+                    {p.hook && (
+                      <p className="mt-3 font-display text-[clamp(1.1rem,2.2vw,1.5rem)] font-bold uppercase leading-tight tracking-[-0.01em] text-accent">
+                        {p.hook}
+                      </p>
+                    )}
                     <p className="mt-5 text-lg leading-[1.5] md:text-xl">
                       {p.summary}
                     </p>
@@ -631,14 +636,32 @@ function ProjectDetail({
   );
 }
 
-/** Real screenshot in a browser frame, or the illustrated cover. */
+/**
+ * Real screenshots in a browser frame: crossfade between them with the
+ * arrows or the thumbnails, each with a one-line caption.
+ * Falls back to the illustrated cover when a project has no screenshots.
+ */
 function Showcase({ project: p }: { project: Project }) {
+  const shots = p.shots ?? [];
+  const [i, setI] = useState(0);
+  const many = shots.length > 1;
+  const go = (d: number) => setI((v) => (v + d + shots.length) % shots.length);
+
+  if (!shots.length) {
+    return (
+      <div className="overflow-hidden rounded-xl border border-line" style={{ background: p.tone.bg }}>
+        <ProjectCover kind={p.cover} className="relative aspect-[16/7]" />
+      </div>
+    );
+  }
+
+  const shot = shots[i];
+  const bar =
+    shot.bar ?? p.links?.live?.replace(/^https?:\/\//, "").replace(/\/$/, "") ?? p.title;
+
   return (
-    <div
-      className="overflow-hidden rounded-xl border border-line"
-      style={{ background: p.tone.bg }}
-    >
-      {p.image ? (
+    <div>
+      <div className="overflow-hidden rounded-xl border border-line" style={{ background: p.tone.bg }}>
         <div className="p-3 md:p-6">
           <div className="overflow-hidden rounded-lg shadow-[0_30px_60px_-30px_rgba(0,0,0,0.6)]">
             <div className="flex items-center gap-1.5 bg-[#1f2124] px-3 py-2">
@@ -646,24 +669,102 @@ function Showcase({ project: p }: { project: Project }) {
               <span className="size-2.5 rounded-full bg-[#febc2e]" />
               <span className="size-2.5 rounded-full bg-[#28c840]" />
               <span className="ml-3 truncate rounded bg-white/10 px-2 py-0.5 text-[10px] text-white/60">
-                {p.links?.live?.replace(/^https?:\/\//, "").replace(/\/$/, "")}
+                {bar}
               </span>
+              {many && (
+                <span className="ml-auto hidden whitespace-nowrap pl-2 font-display text-[10px] font-semibold tabular-nums tracking-[0.08em] text-white/50 sm:block">
+                  {pad(i + 1)} / {pad(shots.length)}
+                </span>
+              )}
             </div>
-            <div className="relative aspect-[1440/560]">
-              <Image
-                src={p.image.src}
-                alt={p.image.alt}
-                fill
-                sizes="(max-width: 1024px) 100vw, 960px"
-                className="object-cover object-top"
-              />
+
+            <div
+              className="group/shot relative overflow-hidden bg-[#1f2124]"
+              style={{ aspectRatio: p.shotAspect ?? "16 / 10" }}
+            >
+              <AnimatePresence initial={false}>
+                <motion.div
+                  key={shot.src}
+                  className="absolute inset-0"
+                  initial={{ opacity: 0, scale: 1.03 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.6, ease: EASE }}
+                >
+                  <Image
+                    src={shot.src}
+                    alt={shot.alt}
+                    fill
+                    sizes="(max-width: 1024px) 100vw, 960px"
+                    className="object-cover object-top"
+                  />
+                </motion.div>
+              </AnimatePresence>
+
+              {many && (
+                <>
+                  <ShotArrow side="left" onClick={() => go(-1)} />
+                  <ShotArrow side="right" onClick={() => go(1)} />
+                </>
+              )}
             </div>
           </div>
         </div>
-      ) : (
-        <ProjectCover kind={p.cover} className="relative aspect-[16/7]" />
-      )}
+      </div>
+
+      {/* caption + thumbnails */}
+      <div className="mt-4 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.p
+            key={shot.src}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.3, ease: EASE }}
+            className="text-[14px] leading-snug text-muted md:max-w-[55%]"
+          >
+            {shot.caption}
+          </motion.p>
+        </AnimatePresence>
+
+        {many && (
+          <div className="flex gap-2" role="tablist" aria-label="Screenshots">
+            {shots.map((s, k) => (
+              <button
+                key={s.src}
+                type="button"
+                role="tab"
+                aria-selected={k === i}
+                aria-label={`Screenshot ${k + 1}: ${s.caption}`}
+                onClick={() => setI(k)}
+                className={`relative aspect-[16/10] w-16 overflow-hidden rounded-md border transition-all duration-300 md:w-20 ${
+                  k === i ? "border-fg opacity-100" : "border-line opacity-50 hover:opacity-90"
+                }`}
+              >
+                <Image src={s.src} alt="" fill sizes="80px" className="object-cover object-top" />
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
+  );
+}
+
+function ShotArrow({ side, onClick }: { side: "left" | "right"; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={side === "left" ? "Previous screenshot" : "Next screenshot"}
+      className={`absolute top-1/2 grid size-8 -translate-y-1/2 md:size-10 place-items-center rounded-full bg-black/55 text-white backdrop-blur transition-all duration-300 hover:bg-black/80 md:opacity-0 md:group-hover/shot:opacity-100 md:focus-visible:opacity-100 ${
+        side === "left" ? "left-2 md:left-3" : "right-2 md:right-3"
+      }`}
+    >
+      <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d={side === "left" ? "M15 5l-7 7 7 7" : "M9 5l7 7-7 7"} />
+      </svg>
+    </button>
   );
 }
 

@@ -4,20 +4,123 @@ export type Project = {
   /** Short category shown on the card */
   category: string;
   year: string;
+  /** One punchy line that sells the idea */
+  hook?: string;
   summary: string;
   highlights: string[];
   stack: string[];
   /** The UI shows a button only when a link is set. */
   links?: { live?: string; github?: string };
   /** Illustrated artwork used for the card and as a fallback image */
-  cover: "detector" | "messaging" | "tracker";
-  /** Real screenshot (in /public) shown in the detail view when available */
-  image?: { src: string; alt: string };
+  cover: "detector" | "messaging" | "tracker" | "overnight" | "clientbean";
+  /** Real screenshots (in /public), shown as a gallery in the detail view */
+  shots?: Shot[];
+  /** Width / height of the screenshots (default 16 / 10) */
+  shotAspect?: string;
   /** Card accent colours (artwork, fixed in both themes) */
   tone: { bg: string; fg: string };
 };
 
+export type Shot = {
+  src: string;
+  alt: string;
+  /** Short line under the image explaining what you're looking at */
+  caption: string;
+  /** Text in the browser frame's address bar (defaults to the live URL) */
+  bar?: string;
+};
+
 export const projects: Project[] = [
+  {
+    slug: "overnight",
+    title: "Overnight",
+    category: "macOS · AI Agents",
+    year: "2026",
+    hook: "Lid closed. Agents still working.",
+    summary:
+      "A macOS menu bar app that keeps AI coding agents like Claude Code and Codex working on a MacBook with the lid shut, and sends their permission questions to your phone.",
+    highlights: [
+      "Keeps the Mac awake only while an agent is actually working, using Claude Code and Codex hooks; normal sleep returns the moment the work stops.",
+      "Away from the Mac, approvals arrive on Telegram with Allow / Deny buttons. No answer or any failure falls back to the normal dialog: it never approves anything by itself.",
+      "Safe by design: a root helper holds keep-awake on a 90-second lease, and the Mac always sleeps on low battery, heat or a long network drop.",
+      "Watchdogs for stuck or looping agents and a “While you were away” summary. No servers or accounts; secrets are hidden before anything leaves the Mac.",
+    ],
+    stack: ["Swift", "macOS", "launchd", "Telegram Bot API", "Agent hooks"],
+    links: {
+      live: "https://overnight.tushargirdhar.tech",
+      github: "https://github.com/tushargirdhar505/overnight",
+    },
+    cover: "overnight",
+    shots: [
+      {
+        src: "/work/overnight-1.jpg",
+        alt: "Overnight website hero: Lid closed. Agents still working.",
+        caption: "The landing page: download for Mac, free and open source.",
+      },
+      {
+        src: "/work/overnight-2.jpg",
+        alt: "Four steps: give it a long task, close the lid, answer from your phone, done then asleep",
+        caption: "How it works: start a long task, shut the lid, answer from your phone.",
+      },
+      {
+        src: "/work/overnight-3.jpg",
+        alt: "Interactive simulator with switches for agent working, lid closed, power, temperature and offline time",
+        caption: "A live simulator that runs the app's real safety rules in the browser.",
+      },
+      {
+        src: "/work/overnight-4.jpg",
+        alt: "Telegram message asking to allow a command, with Allow and Deny buttons",
+        caption: "Approvals on Telegram: see the exact command, then Allow or Deny.",
+      },
+    ],
+    tone: { bg: "#e6e3dd", fg: "#161616" },
+  },
+  {
+    slug: "clientbean",
+    title: "ClientBean",
+    category: "AI Agents · Open Source",
+    year: "2026",
+    hook: "Plant one line. Grow clients.",
+    summary:
+      "An open-source CLI and dashboard that finds clients for anything you sell. Type who you want; AI agents find the businesses, read their websites, look up the owner and draft the first email.",
+    highlights: [
+      "Four agents (strategist, scout, listener, analyst) plan the search, find businesses, read their sites and score every lead.",
+      "Leads from OpenStreetMap, web search, Google Places, businesses running Facebook and Instagram ads, and people asking for help right now on Freelancer, Bluesky and Hacker News.",
+      "Runs on Gemini, Groq, OpenAI, Claude and more, or free and fully local with Ollama. Data stays on your computer and nothing is sent until you press send.",
+      "Follow-ups, reply tracking, website audits and a morning digest on Telegram, Discord, Slack or email. Install with one line: npx clientbean.",
+    ],
+    stack: ["Python", "Node.js", "LLM Agents", "Ollama", "CLI"],
+    links: {
+      live: "https://clientbean.github.io",
+      github: "https://github.com/ClientBean/clientbean",
+    },
+    cover: "clientbean",
+    shots: [
+      {
+        src: "/work/clientbean-1.jpg",
+        alt: "ClientBean website hero: Plant one line. Grow clients. with a terminal finding bakeries in Lisbon",
+        caption: "One command in the terminal, and the agents go hunting.",
+      },
+      {
+        src: "/work/clientbean-2.jpg",
+        alt: "ClientBean dashboard showing a lead with owner, contact details, why it fits and how to open",
+        caption: "Every lead comes with the owner, contact details and a reason to write.",
+        bar: "localhost · ClientBean dashboard",
+      },
+      {
+        src: "/work/clientbean-3.jpg",
+        alt: "ClientBean dashboard home with a search box, lead stats and agents at work",
+        caption: "The dashboard: ask for anyone, watch the agents work live.",
+        bar: "localhost · ClientBean dashboard",
+      },
+      {
+        src: "/work/clientbean-4.jpg",
+        alt: "Try it right here demo with scored example businesses",
+        caption: "Try it on the website: example hunts with scored matches.",
+      },
+    ],
+    tone: { bg: "#10231c", fg: "#f2b21b" },
+  },
   {
     slug: "fake-account-detection",
     title: "Fake Account Detection",
@@ -73,10 +176,14 @@ export const projects: Project[] = [
       github: "https://github.com/tushargirdhar505/ine-price-tracker",
     },
     cover: "tracker",
-    image: {
-      src: "/work/ine-tracker.jpg",
-      alt: "INE Price & Stock Tracker dashboard with product search and tracked products panel",
-    },
+    shots: [
+      {
+        src: "/work/ine-tracker.jpg",
+        alt: "INE Price & Stock Tracker dashboard with product search and tracked products panel",
+        caption: "The live dashboard: search products and track price and stock.",
+      },
+    ],
+    shotAspect: "1440 / 560",
     tone: { bg: "#16261d", fg: "#c8f169" },
   },
 ];

@@ -19,6 +19,8 @@ export function ProjectCover({
       {kind === "detector" && <Detector />}
       {kind === "messaging" && <Messaging />}
       {kind === "tracker" && <Tracker />}
+      {kind === "overnight" && <Overnight />}
+      {kind === "clientbean" && <ClientBean />}
     </div>
   );
 }
@@ -132,6 +134,95 @@ function Tracker() {
       </svg>
       <div className="absolute right-4 top-3 rounded-full bg-[#c8f169] px-2 py-0.5 font-display text-[9px] font-bold uppercase tracking-wide text-[#16261d]">
         In stock
+      </div>
+    </div>
+  );
+}
+
+const headline =
+  "font-display text-[clamp(1.05rem,calc(var(--card-h,320px)*0.058),1.6rem)] font-black uppercase leading-[0.92] tracking-[-0.03em] [font-stretch:110%]";
+
+/** Tagline on top; a closed MacBook still awake, with an approval waiting */
+function Overnight() {
+  return (
+    <div className="absolute inset-0 flex flex-col bg-[#e6e3dd] p-4 text-[#161616]">
+      <div className="pointer-events-none absolute left-1/2 top-[62%] size-[80%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/60 blur-2xl" />
+      {/* moon */}
+      <svg viewBox="0 0 24 24" className="absolute right-4 top-4 size-4 text-[#161616]/50" fill="currentColor">
+        <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" />
+      </svg>
+
+      <p className={`${headline} relative pr-6`}>
+        Lid closed.
+        <br />
+        <span className="text-[#161616]/45">Agents still working.</span>
+      </p>
+
+      <div className="relative flex min-h-0 flex-1 flex-col items-center justify-end gap-3">
+        {/* approval card */}
+        <div className="w-[82%] rounded-lg bg-[#161616] p-2.5 text-[10px] leading-snug text-white shadow-[0_20px_40px_-20px_rgba(0,0,0,0.6)]">
+          <div className="flex items-center gap-1.5 font-semibold">
+            <span className="size-1.5 shrink-0 rounded-full bg-[#28c840]" />
+            <span className="truncate">api-server · Bash</span>
+          </div>
+          <div className="mt-2 grid grid-cols-2 gap-1.5 text-center text-[9px] font-semibold">
+            <span className="rounded bg-white/15 py-1">✓ Allow</span>
+            <span className="rounded bg-white/5 py-1 text-white/60">✕ Deny</span>
+          </div>
+        </div>
+
+        {/* closed laptop */}
+        <div className="w-[86%]">
+          <div className="mx-auto h-2 w-[86%] rounded-t-md bg-gradient-to-b from-[#d4d1cb] to-[#bdb9b2]" />
+          <div className="h-1.5 rounded-b-lg bg-[#a9a59e] shadow-[0_14px_24px_-10px_rgba(0,0,0,0.45)]" />
+          <div className={`${label} mt-2 flex items-center justify-center gap-1.5 text-[#161616]/55`}>
+            <span className="size-1.5 animate-pulse rounded-full bg-[#28c840]" /> Agent working
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Tagline on top; one terminal line in, scored leads out */
+function ClientBean() {
+  return (
+    <div className="absolute inset-0 flex flex-col bg-[#10231c] p-4 text-[#f4f1ea]">
+      {/* sprout */}
+      <svg viewBox="0 0 40 60" className="absolute right-3 top-3 h-8 w-6" fill="none">
+        <path d="M20 58 C20 40 22 28 20 14" stroke="#6fd39d" strokeWidth="2" strokeLinecap="round" />
+        <path d="M20 26 C10 26 6 18 6 12 C14 12 20 18 20 26Z" fill="#6fd39d" />
+        <path d="M20 18 C30 18 34 10 34 4 C26 4 20 10 20 18Z" fill="#9be5bb" />
+      </svg>
+
+      <p className={`${headline} relative pr-6`}>
+        Plant one line.
+        <br />
+        Grow <span className="text-[#f2b21b]">clients.</span>
+      </p>
+
+      <div className="relative flex min-h-0 flex-1 flex-col justify-end gap-2">
+        <div className="truncate rounded-md border border-[#6fd39d]/20 bg-[#0b1914] px-2.5 py-1.5 font-mono text-[9.5px] text-[#cfe9dc]/80">
+          <span className="text-[#f2b21b]">$</span> bean hunt &quot;Lisbon bakeries&quot;
+        </div>
+        <div className="space-y-1">
+          {[
+            ["87", "Padaria do Cais"],
+            ["81", "Forno da Graça"],
+            ["74", "Doce Alvorada"],
+          ].map(([score, name], k) => (
+            <div
+              key={name}
+              className="flex items-center gap-2 rounded-md bg-[#f4f1ea] px-2 py-1 text-[10px] font-semibold text-[#10231c]"
+              style={{ opacity: 1 - k * 0.22 }}
+            >
+              <span className="grid h-5 w-6 place-items-center rounded bg-[#10231c] font-mono text-[9px] text-[#f2b21b]">
+                {score}
+              </span>
+              <span className="truncate">{name}</span>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );
