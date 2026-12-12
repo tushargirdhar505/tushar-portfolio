@@ -2,16 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import {
-  AnimatePresence,
-  animate,
-  motion,
-  useInView,
-  useMotionValue,
-  useReducedMotion,
-  useTransform,
-  type MotionValue,
-} from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { projects, type Project } from "@/content/projects";
 import { ProjectCover } from "@/components/work/ProjectCover";
 import { lockScroll, unlockScroll } from "@/lib/scroll";
@@ -20,156 +11,15 @@ import { FadeUp } from "@/components/motion/FadeUp";
 import { LineReveal } from "@/components/motion/LineReveal";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
-const SPIN = { type: "spring", stiffness: 70, damping: 18, mass: 1 } as const;
-const AUTOPLAY_MS = 5000;
 const N = projects.length;
 
 const label =
   "font-display text-[13px] font-semibold uppercase tracking-[0.04em]";
 const pad = (n: number) => String(n).padStart(2, "0");
 
-/** Wrap d into (-N/2, N/2] so every card takes the short way round. */
-const wrapOffset = (d: number) => {
-  const m = (((d % N) + N) % N) as number;
-  return m > N / 2 ? m - N : m;
-};
-/** Index of the card currently at the front for a (float) ring position. */
-const frontIndex = (p: number) => ((Math.round(p) % N) + N) % N;
-
 export function Work() {
-  const reduce = useReducedMotion();
-  const stageRef = useRef<HTMLDivElement>(null);
-  const inView = useInView(stageRef, { margin: "-20% 0px" });
-
-  // Ring position, measured in "cards": 0 = first card in front, 1 = second…
-  const pos = useMotionValue(0);
-  const [active, setActive] = useState(0);
   const [open, setOpen] = useState<number | null>(null);
-  const [hovering, setHovering] = useState(false);
-  const [dragging, setDragging] = useState(false);
-  const [radius, setRadius] = useState(360);
-
-  // Keep the "active" label in sync with the ring.
-  useEffect(() => pos.on("change", (p) => setActive(frontIndex(p))), [pos]);
-
-  // Ring radius follows the stage width.
-  useEffect(() => {
-    const el = stageRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver(([entry]) => {
-      const w = entry.contentRect.width;
-      setRadius(Math.min(w * 0.34, 430));
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
-  const goTo = useCallback(
-    (target: number) => {
-      if (reduce) pos.set(target);
-      else animate(pos, target, SPIN);
-    },
-    [pos, reduce],
-  );
-
-  // Step by ±1 from wherever the ring is heading.
-  const step = useCallback(
-    (dir: 1 | -1) => goTo(Math.round(pos.get()) + dir),
-    [goTo, pos],
-  );
-
-  // Rotate to card i the short way round.
-  const focusCard = (i: number) => {
-    const p = Math.round(pos.get());
-    goTo(p + wrapOffset(i - frontIndex(p)));
-  };
-
-  // Gentle autoplay while visible and untouched.
-  useEffect(() => {
-    if (reduce || !inView || hovering || dragging || open !== null) return;
-    const id = window.setInterval(() => step(1), AUTOPLAY_MS);
-    return () => window.clearInterval(id);
-  }, [reduce, inView, hovering, dragging, open, step]);
-
-  /* ---- trackpad: two-finger left/right swipe spins the ring ---- */
-  useEffect(() => {
-    const el = stageRef.current;
-    if (!el) return;
-    let settle: number | undefined;
-    const onWheel = (e: WheelEvent) => {
-      // Only take over clearly sideways gestures; vertical scroll stays the page's.
-      if (Math.abs(e.deltaX) <= Math.abs(e.deltaY) || e.deltaX === 0) return;
-      e.preventDefault(); // also stops the browser's back/forward swipe
-      pos.stop();
-      const px = e.deltaMode === 1 ? e.deltaX * 16 : e.deltaX;
-      pos.set(pos.get() + px / (Math.max(radius, 220) * 1.4));
-      // Once the fingers (and momentum) stop, snap to the nearest card.
-      window.clearTimeout(settle);
-      settle = window.setTimeout(() => goTo(Math.round(pos.get())), 140);
-    };
-    el.addEventListener("wheel", onWheel, { passive: false });
-    return () => {
-      el.removeEventListener("wheel", onWheel);
-      window.clearTimeout(settle);
-    };
-  }, [pos, radius, goTo]);
-
-  /* ---- drag / swipe to spin ---- */
-  const drag = useRef<{ x: number; p: number; moved: boolean } | null>(null);
-  const justDragged = useRef(false);
-
-  const onPointerDown = (e: React.PointerEvent) => {
-    if (e.button !== 0) return;
-    pos.stop();
-    drag.current = { x: e.clientX, p: pos.get(), moved: false };
-
-    const onMove = (ev: PointerEvent) => {
-      const d = drag.current;
-      if (!d) return;
-      const dx = ev.clientX - d.x;
-      if (Math.abs(dx) > 6 && !d.moved) {
-        d.moved = true;
-        setDragging(true);
-      }
-      if (d.moved) pos.set(d.p - dx / (Math.max(radius, 220) * 1.4));
-    };
-    const onUp = () => {
-      const d = drag.current;
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      window.removeEventListener("pointercancel", onUp);
-      if (d?.moved) {
-        const v = pos.getVelocity();
-        goTo(Math.round(pos.get() + Math.max(-0.6, Math.min(0.6, v * 0.15))));
-        // swallow the click that follows a drag
-        justDragged.current = true;
-        window.setTimeout(() => {
-          justDragged.current = false;
-          setDragging(false);
-        }, 0);
-      }
-      drag.current = null;
-    };
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-    window.addEventListener("pointercancel", onUp);
-  };
-
-  const onCardClick = (i: number) => {
-    if (justDragged.current) return;
-    if (i === active) setOpen(i);
-    else focusCard(i);
-  };
-
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "ArrowRight") {
-      e.preventDefault();
-      step(1);
-    } else if (e.key === "ArrowLeft") {
-      e.preventDefault();
-      step(-1);
-    }
-  };
+  const close = useCallback(() => setOpen(null), []);
 
   return (
     <section
@@ -203,232 +53,58 @@ export function Work() {
         <FadeUp trigger="view" delay={0.2} className="md:col-span-4 md:pb-3">
           <p className="max-w-sm text-[15px] leading-relaxed text-muted md:ml-auto md:text-base">
             A few things I&apos;ve built — from deep learning research to AI
-            agents and automation. Spin the ring, open a card.
+            agents and automation.
           </p>
         </FadeUp>
       </div>
 
-      {/* Ring */}
-      {/* Card size: fixed on phones; on laptops it follows the screen height
-          so the ring and its arrow buttons always fit on one screen. */}
-      <FadeUp
-        trigger="view"
-        delay={0.1}
-        className="[--card-h:320px] md:[--card-h:clamp(280px,calc((100svh-200px)*0.62),430px)]"
-      >
-        <div
-          ref={stageRef}
-          role="group"
-          aria-roledescription="carousel"
-          data-lenis-prevent-horizontal
-          aria-label="Projects"
-          onKeyDown={onKeyDown}
-          onPointerDown={onPointerDown}
-          onPointerEnter={() => setHovering(true)}
-          onPointerLeave={() => setHovering(false)}
-          className={`relative mx-auto mt-14 h-[440px] w-full touch-pan-y select-none overscroll-x-none [perspective:1600px] md:mt-12 md:h-[calc(var(--card-h)*1.4)] ${
-            dragging ? "cursor-grabbing" : "cursor-grab"
-          }`}
-        >
-          {/* orbit line */}
-          <div
-            aria-hidden
-            className="pointer-events-none absolute left-1/2 top-[56%] h-[34%] -translate-x-1/2 -translate-y-1/2 rounded-[50%] border border-dashed border-line"
-            style={{ width: radius * 2.25 }}
-          />
-
-          {projects.map((p, i) => (
-            <RingCard
-              key={p.slug}
-              project={p}
-              index={i}
-              pos={pos}
-              radius={radius}
-              isActive={i === active}
-              onClick={() => onCardClick(i)}
-            />
-          ))}
-        </div>
-
-        {/* Controls */}
-        <div className="mx-auto mt-6 flex max-w-xl items-center justify-between gap-6 md:mt-4">
-          <RoundButton label="Previous project" onClick={() => step(-1)}>
-            <path d="M15 5l-7 7 7 7" />
-          </RoundButton>
-
-          <div className="min-w-0 flex-1 text-center" aria-live="polite">
-            <div className={`${label} text-muted`}>
-              <span className="text-fg">{pad(active + 1)}</span> / {pad(N)}
-            </div>
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.button
-                key={active}
-                type="button"
-                data-cursor
-                onClick={() => setOpen(active)}
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                transition={{ duration: 0.3, ease: EASE }}
-                className="mx-auto mt-1.5 block max-w-full truncate font-display text-[15px] font-bold sm:text-lg uppercase tracking-[-0.01em] underline-offset-4 hover:underline md:text-xl"
+      <div className="mt-12 grid gap-x-6 gap-y-12 md:grid-cols-2 xl:grid-cols-3">
+        {projects.map((project, index) => {
+          const shot = project.shots?.[0];
+          return (
+            <article key={project.slug} className="project-card relative flex min-w-0 flex-col">
+              <div
+                aria-hidden="true"
+                className="project-thumbnail relative aspect-video overflow-hidden rounded-xl border border-line"
+                style={{ backgroundColor: project.tone.bg }}
               >
-                {projects[active].title} ↗
-              </motion.button>
-            </AnimatePresence>
-          </div>
+                {shot ? (
+                  <Image
+                    src={shot.src}
+                    alt=""
+                    fill
+                    sizes="(min-width: 1280px) 33vw, (min-width: 768px) 50vw, 100vw"
+                    className="object-cover object-top"
+                  />
+                ) : (
+                  <ProjectCover kind={project.cover} className="absolute inset-0" />
+                )}
+              </div>
+              <h3 className="mt-4 font-display text-2xl font-bold leading-tight tracking-tight">
+                {project.title}
+              </h3>
+              <p className="mt-1 text-sm leading-relaxed text-muted">{project.hook}</p>
+              <div className="mt-auto flex items-center justify-between gap-3 pt-4">
+                <span className="text-sm font-medium">By Tushar</span>
+                <button
+                  type="button"
+                  aria-label={`Open Project: ${project.title}`}
+                  aria-haspopup="dialog"
+                  onClick={() => setOpen(index)}
+                  className="min-h-11 rounded-full border border-line px-4 text-sm font-semibold after:absolute after:inset-0 hover:border-fg focus-visible:outline-2"
+                >
+                  Open Project <span aria-hidden="true">↗</span>
+                </button>
+              </div>
+            </article>
+          );
+        })}
+      </div>
 
-          <RoundButton label="Next project" onClick={() => step(1)}>
-            <path d="M9 5l7 7-7 7" />
-          </RoundButton>
-        </div>
-      </FadeUp>
-
-      <ProjectDetail
-        index={open}
-        onClose={() => setOpen(null)}
-        onNavigate={(i) => {
-          setOpen(i);
-          focusCard(i);
-        }}
-      />
+      <ProjectDetail index={open} onClose={close} onNavigate={setOpen} />
     </section>
   );
 }
-
-/* ------------------------------------------------------------------ */
-
-function RingCard({
-  project: p,
-  index,
-  pos,
-  radius,
-  isActive,
-  onClick,
-}: {
-  project: Project;
-  index: number;
-  pos: MotionValue<number>;
-  radius: number;
-  isActive: boolean;
-  onClick: () => void;
-}) {
-  // Angle of this card around the ring (0 = front).
-  const angle = useTransform(
-    pos,
-    (v) => wrapOffset(index - v) * ((Math.PI * 2) / N),
-  );
-  const x = useTransform(angle, (a) => Math.sin(a) * radius);
-  const z = useTransform(angle, (a) => (Math.cos(a) - 1) * radius * 0.95);
-  const y = useTransform(angle, (a) => (1 - Math.cos(a)) * -18);
-  const rotateY = useTransform(angle, (a) => Math.sin(a) * 38);
-  const opacity = useTransform(
-    angle,
-    (a) => 0.45 + 0.55 * ((Math.cos(a) + 1) / 2),
-  );
-  const zIndex = useTransform(angle, (a) => Math.round((Math.cos(a) + 1) * 50));
-  const shade = useTransform(angle, (a) => 0.5 * (1 - (Math.cos(a) + 1) / 2));
-
-  return (
-    <motion.div
-      className="absolute left-1/2 top-1/2 -ml-[calc(var(--card-h)*0.372)] -mt-[calc(var(--card-h)/2)] h-[var(--card-h)] w-[calc(var(--card-h)*0.744)]"
-      style={{ x, y, z, rotateY, opacity, zIndex }}
-    >
-      <motion.button
-        type="button"
-        data-cursor
-        onClick={onClick}
-        aria-label={isActive ? `Open ${p.title}` : `Show ${p.title}`}
-        aria-current={isActive || undefined}
-        className="group relative flex size-full flex-col overflow-hidden rounded-2xl text-left shadow-[0_40px_80px_-30px_rgba(0,0,0,0.45)] outline-offset-4"
-        style={{ background: p.tone.bg, color: p.tone.fg }}
-        whileHover={isActive ? { y: -8 } : undefined}
-        transition={{ duration: 0.5, ease: EASE }}
-      >
-        {/* art */}
-        <div className="relative flex-1" aria-hidden>
-          <ProjectCover
-            kind={p.cover}
-            className="absolute inset-0 transition-transform duration-700 ease-[var(--ease-out)] group-hover:scale-[1.04]"
-          />
-        </div>
-
-        {/* caption */}
-        <div
-          className="relative border-t px-5 pb-5 pt-4"
-          style={{ borderColor: `${p.tone.fg}33` }}
-        >
-          <div className="flex items-center justify-between font-display text-[10px] font-semibold uppercase tracking-[0.12em] opacity-70">
-            <span>{pad(index + 1)}</span>
-            <span>{p.category}</span>
-          </div>
-          <div className="mt-2 flex items-end justify-between gap-3">
-            <h3 className="font-display text-[22px] font-extrabold uppercase leading-[0.95] tracking-[-0.03em] md:text-[26px]">
-              {p.title}
-            </h3>
-            <span
-              className="grid size-9 shrink-0 place-items-center rounded-full border transition-colors duration-300"
-              style={{ borderColor: `${p.tone.fg}55` }}
-            >
-              <svg
-                viewBox="0 0 24 24"
-                className="size-4 transition-transform duration-500 ease-[var(--ease-out)] group-hover:rotate-45"
-              >
-                <path
-                  d="M12 5v14M5 12h14"
-                  stroke="currentColor"
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
-                />
-              </svg>
-            </span>
-          </div>
-        </div>
-
-        {/* darken cards at the back */}
-        <motion.div
-          aria-hidden
-          className="pointer-events-none absolute inset-0 bg-black"
-          style={{ opacity: shade }}
-        />
-      </motion.button>
-    </motion.div>
-  );
-}
-
-function RoundButton({
-  label,
-  onClick,
-  children,
-}: {
-  label: string;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <Magnetic className="shrink-0">
-      <button
-        type="button"
-        aria-label={label}
-        onClick={onClick}
-        className="grid size-11 shrink-0 sm:size-12 place-items-center rounded-full border border-line transition-colors duration-300 hover:border-fg hover:bg-fg hover:text-bg md:size-14"
-      >
-        <svg
-          viewBox="0 0 24 24"
-          className="size-5"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.6"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          {children}
-        </svg>
-      </button>
-    </Magnetic>
-  );
-}
-
-/* ------------------------------------------------------------------ */
 
 function ProjectDetail({
   index,

@@ -5,7 +5,7 @@ export type Project = {
   category: string;
   year: string;
   /** One punchy line that sells the idea */
-  hook?: string;
+  hook: string;
   summary: string;
   highlights: string[];
   stack: string[];
@@ -126,6 +126,7 @@ export const projects: Project[] = [
     title: "Fake Account Detection",
     category: "Deep Learning · Research",
     year: "2026",
+    hook: "Spot bots by how they behave.",
     summary:
       "SocialGuard — a CNN-LSTM hybrid model that spots fake and bot accounts on social media by reading both who an account claims to be and how it actually behaves.",
     highlights: [
@@ -143,6 +144,7 @@ export const projects: Project[] = [
     title: "Nistula Guest Messaging",
     category: "AI · Backend",
     year: "2026",
+    hook: "Turn guest messages into ready-to-send replies.",
     summary:
       "An AI-powered guest messaging backend for hospitality: it receives guest messages, understands what they want and drafts the reply automatically.",
     highlights: [
@@ -162,6 +164,7 @@ export const projects: Project[] = [
     title: "INE Price Tracker",
     category: "Full-stack · Automation",
     year: "2026",
+    hook: "Track price drops and stock changes every two hours.",
     summary:
       "A full-stack app that checks a deliberately hard-to-scrape store every 2 hours, unattended, and turns every price and stock check into a searchable history.",
     highlights: [
